@@ -1,0 +1,10 @@
+# CMake build directories
+build/
+build-*/
+Testing/
+
+# Editor and tool files
+.vscode/
+.idea/
+.cache/
+compile_commands.json
