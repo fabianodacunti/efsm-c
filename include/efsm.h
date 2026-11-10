@@ -169,6 +169,27 @@ typedef struct
 #define EFSM_DEFINITION(states, transitions, initial_state) \
     {(states), EFSM_COUNT(states), (transitions), EFSM_COUNT(transitions), (initial_state)}
 
+/**
+ * @brief State machine instance.
+ *
+ * @details The structure is public only so that instances can have static or
+ * automatic storage without dynamic allocation. All members are internal:
+ * applications read and change an instance only through the library functions.
+ * An instance must be zero-initialized (`efsm_t fsm = {0};` or static storage)
+ * before its first initialization.
+ *
+ * The active state is kept as its index in the state table, so the library
+ * reaches its identifier and its callbacks without a search. The structure
+ * takes four words on common 32-bit and 64-bit targets.
+ */
+typedef struct
+{
+    const efsm_definition_t *definition; /**< Internal: definition in use; `NULL` when not initialized. */
+    void *context;                       /**< Internal: application context passed to callbacks. */
+    size_t state_index;                  /**< Internal: state table index of the active state; valid while initialized. */
+    bool initialized;                    /**< Internal: `true` between efsm_init() and efsm_deinit(). */
+} efsm_t;
+
 #ifdef __cplusplus
 }
 #endif
