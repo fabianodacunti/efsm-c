@@ -25,3 +25,10 @@ add_library(efsm STATIC src/efsm.c)
 add_library(efsm::efsm ALIAS efsm)
 target_include_directories(efsm PUBLIC ${PROJECT_SOURCE_DIR}/include)
 target_link_libraries(efsm PRIVATE efsm_warnings)
+
+option(EFSM_BUILD_TESTS "Build the efsm tests" ON)
+
+if(EFSM_BUILD_TESTS)
+    enable_testing()
+    add_subdirectory(tests)
+endif()
