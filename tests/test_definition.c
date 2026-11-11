@@ -58,6 +58,79 @@ static void definition_fills_members(void)
     CHECK(definition.initial_state == state_a);
 }
 
+/** @brief A valid definition passes and the issue reports no problem. */
+static void valid_definition_passes(void)
+{
+    const efsm_definition_t definition = EFSM_DEFINITION(states, transitions, state_a);
+    efsm_validation_issue_t issue;
+
+    CHECK(efsm_validate_definition(&definition, &issue) == efsm_result_ok);
+    CHECK(issue.code == efsm_validation_none);
+    CHECK(issue.index == SIZE_MAX);
+    CHECK(issue.related_index == SIZE_MAX);
+}
+
+/** @brief A `NULL` definition is an invalid argument. */
+static void null_definition_fails(void)
+{
+    efsm_validation_issue_t issue;
+
+    CHECK(efsm_validate_definition(NULL, &issue) == efsm_result_invalid_argument);
+    CHECK(issue.code == efsm_validation_invalid_argument);
+}
+
+/** @brief A definition without states is rejected. */
+static void no_states_fails(void)
+{
+    efsm_definition_t definition = EFSM_DEFINITION(states, transitions, state_a);
+    efsm_validation_issue_t issue;
+
+    definition.state_count = 0u;
+    CHECK(efsm_validate_definition(&definition, &issue) == efsm_result_invalid_definition);
+    CHECK(issue.code == efsm_validation_no_states);
+}
+
+/** @brief A missing table is rejected; no transitions at all is fine. */
+static void missing_table_fails(void)
+{
+    efsm_definition_t definition = EFSM_DEFINITION(states, transitions, state_a);
+    efsm_validation_issue_t issue;
+
+    definition.transitions = NULL;
+    CHECK(efsm_validate_definition(&definition, &issue) == efsm_result_invalid_definition);
+    CHECK(issue.code == efsm_validation_missing_table);
+
+    definition.transition_count = 0u;
+    CHECK(efsm_validate_definition(&definition, NULL) == efsm_result_ok);
+}
+
+/** @brief A repeated state identifier is reported with both indexes. */
+static void duplicate_state_fails(void)
+{
+    static const efsm_state_def_t repeated[] = {
+        {state_a, NULL, NULL},
+        {state_b, NULL, NULL},
+        {state_a, NULL, NULL},
+    };
+    const efsm_definition_t definition = {repeated, 3u, NULL, 0u, state_a};
+    efsm_validation_issue_t issue;
+
+    CHECK(efsm_validate_definition(&definition, &issue) == efsm_result_invalid_definition);
+    CHECK(issue.code == efsm_validation_duplicate_state);
+    CHECK(issue.index == 2u);
+    CHECK(issue.related_index == 0u);
+}
+
+/** @brief An initial state that is not in the state table is rejected. */
+static void unknown_initial_fails(void)
+{
+    const efsm_definition_t definition = EFSM_DEFINITION(states, transitions, 99u);
+    efsm_validation_issue_t issue;
+
+    CHECK(efsm_validate_definition(&definition, &issue) == efsm_result_invalid_definition);
+    CHECK(issue.code == efsm_validation_initial_state_missing);
+}
+
 /**
  * @brief Runs the definition tests.
  * @return `EXIT_SUCCESS` if every check passed, `EXIT_FAILURE` otherwise.
@@ -66,5 +139,11 @@ int main(void)
 {
     RUN_TEST(count_gives_elements);
     RUN_TEST(definition_fills_members);
+    RUN_TEST(valid_definition_passes);
+    RUN_TEST(null_definition_fails);
+    RUN_TEST(no_states_fails);
+    RUN_TEST(missing_table_fails);
+    RUN_TEST(duplicate_state_fails);
+    RUN_TEST(unknown_initial_fails);
     return test_report();
 }
