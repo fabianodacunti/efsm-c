@@ -50,10 +50,52 @@ static size_t find_state_index(const efsm_definition_t *definition, efsm_state_t
     return SIZE_MAX;
 }
 
+/**
+ * @brief Checks one transition: checks 6 to 8 of efsm_validate_definition().
+ * @param definition    Definition being validated; checks 1 to 5 passed.
+ * @param index         Index of the transition in the transition table.
+ * @param related_index Receives the index of the related entry, or `SIZE_MAX`.
+ * @return The category of the first failing check, or ::efsm_validation_none.
+ */
+static efsm_validation_error_t check_transition(const efsm_definition_t *definition,
+                                                size_t index, size_t *related_index)
+{
+    const efsm_transition_def_t *transition = &definition->transitions[index];
+    size_t earlier;
+
+    *related_index = SIZE_MAX;
+
+    if (find_state_index(definition, transition->source) == SIZE_MAX)
+    {
+        return efsm_validation_source_missing;
+    }
+    if (find_state_index(definition, transition->target) == SIZE_MAX)
+    {
+        return efsm_validation_target_missing;
+    }
+
+    /* An unguarded transition is always enabled, so a later one with the same
+     * source and event could never be selected. */
+    for (earlier = 0u; earlier < index; ++earlier)
+    {
+        const efsm_transition_def_t *other = &definition->transitions[earlier];
+
+        if ((other->source == transition->source) && (other->event == transition->event) &&
+            (other->guard == NULL))
+        {
+            *related_index = earlier;
+            return efsm_validation_unreachable_transition;
+        }
+    }
+    return efsm_validation_none;
+}
+
 efsm_result_t efsm_validate_definition(const efsm_definition_t *definition,
                                        efsm_validation_issue_t *issue)
 {
     size_t i;
+    size_t related; /* Related index reported by check_transition(). */
+    efsm_validation_error_t code;
 
     if (definition == NULL)
     {
@@ -92,6 +134,16 @@ efsm_result_t efsm_validate_definition(const efsm_definition_t *definition,
     {
         set_issue(issue, efsm_validation_initial_state_missing, SIZE_MAX, SIZE_MAX);
         return efsm_result_invalid_definition;
+    }
+
+    for (i = 0u; i < definition->transition_count; ++i)
+    {
+        code = check_transition(definition, i, &related);
+        if (code != efsm_validation_none)
+        {
+            set_issue(issue, code, i, related);
+            return efsm_result_invalid_definition;
+        }
     }
 
     set_issue(issue, efsm_validation_none, SIZE_MAX, SIZE_MAX);

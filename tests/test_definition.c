@@ -39,6 +39,19 @@ static const efsm_transition_def_t transitions[] = {
     {state_b, event_back, NULL, state_a, NULL},
 };
 
+/**
+ * @brief Guard that always enables its transition.
+ * @param context Unused.
+ * @param event   Unused.
+ * @return `true`.
+ */
+static bool always(const void *context, const efsm_event_data_t *event)
+{
+    (void)context;
+    (void)event;
+    return true;
+}
+
 /** @brief EFSM_COUNT() gives the number of elements of an array. */
 static void count_gives_elements(void)
 {
@@ -131,6 +144,63 @@ static void unknown_initial_fails(void)
     CHECK(issue.code == efsm_validation_initial_state_missing);
 }
 
+/** @brief A transition from an unknown state is reported with its index. */
+static void unknown_source_fails(void)
+{
+    static const efsm_transition_def_t bad[] = {
+        {state_a, event_go, NULL, state_b, NULL},
+        {99u,     event_go, NULL, state_a, NULL},
+    };
+    const efsm_definition_t definition = EFSM_DEFINITION(states, bad, state_a);
+    efsm_validation_issue_t issue;
+
+    CHECK(efsm_validate_definition(&definition, &issue) == efsm_result_invalid_definition);
+    CHECK(issue.code == efsm_validation_source_missing);
+    CHECK(issue.index == 1u);
+}
+
+/** @brief A transition to an unknown state is rejected. */
+static void unknown_target_fails(void)
+{
+    static const efsm_transition_def_t bad[] = {
+        {state_a, event_go, NULL, 99u, NULL},
+    };
+    const efsm_definition_t definition = EFSM_DEFINITION(states, bad, state_a);
+    efsm_validation_issue_t issue;
+
+    CHECK(efsm_validate_definition(&definition, &issue) == efsm_result_invalid_definition);
+    CHECK(issue.code == efsm_validation_target_missing);
+    CHECK(issue.index == 0u);
+}
+
+/** @brief A transition hidden by an earlier unguarded one is rejected. */
+static void hidden_transition_fails(void)
+{
+    static const efsm_transition_def_t bad[] = {
+        {state_a, event_go, NULL,   state_b, NULL},
+        {state_a, event_go, always, state_c, NULL},
+    };
+    const efsm_definition_t definition = EFSM_DEFINITION(states, bad, state_a);
+    efsm_validation_issue_t issue;
+
+    CHECK(efsm_validate_definition(&definition, &issue) == efsm_result_invalid_definition);
+    CHECK(issue.code == efsm_validation_unreachable_transition);
+    CHECK(issue.index == 1u);
+    CHECK(issue.related_index == 0u);
+}
+
+/** @brief A guarded transition followed by an unguarded default is valid. */
+static void guarded_then_default_passes(void)
+{
+    static const efsm_transition_def_t good[] = {
+        {state_a, event_go, always, state_c, NULL},
+        {state_a, event_go, NULL,   state_b, NULL},
+    };
+    const efsm_definition_t definition = EFSM_DEFINITION(states, good, state_a);
+
+    CHECK(efsm_validate_definition(&definition, NULL) == efsm_result_ok);
+}
+
 /**
  * @brief Runs the definition tests.
  * @return `EXIT_SUCCESS` if every check passed, `EXIT_FAILURE` otherwise.
@@ -145,5 +215,9 @@ int main(void)
     RUN_TEST(missing_table_fails);
     RUN_TEST(duplicate_state_fails);
     RUN_TEST(unknown_initial_fails);
+    RUN_TEST(unknown_source_fails);
+    RUN_TEST(unknown_target_fails);
+    RUN_TEST(hidden_transition_fails);
+    RUN_TEST(guarded_then_default_passes);
     return test_report();
 }

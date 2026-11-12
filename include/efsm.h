@@ -192,7 +192,10 @@ typedef enum
     efsm_validation_no_states,             /**< `state_count` is 0. */
     efsm_validation_missing_table,         /**< `NULL` state table, or `NULL` transition table with entries. */
     efsm_validation_duplicate_state,       /**< A state identifier appears more than once. */
-    efsm_validation_initial_state_missing  /**< `initial_state` is not in the state table. */
+    efsm_validation_initial_state_missing, /**< `initial_state` is not in the state table. */
+    efsm_validation_source_missing,        /**< A transition source is not in the state table. */
+    efsm_validation_target_missing,        /**< A transition target is not in the state table. */
+    efsm_validation_unreachable_transition /**< An earlier unguarded entry has the same source and event. */
 } efsm_validation_error_t;
 
 /**
@@ -247,10 +250,16 @@ typedef struct
  * | 3 | No state table, or no transition table     | missing_table           | -          | -         |
  * | 4 | A state identifier repeats an earlier one  | duplicate_state         | repeated   | first     |
  * | 5 | `initial_state` is not a defined state     | initial_state_missing   | -          | -         |
+ * | 6 | A transition source is not a defined state | source_missing          | transition | -         |
+ * | 7 | A transition target is not a defined state | target_missing          | transition | -         |
+ * | 8 | Hidden by an earlier unguarded transition  | unreachable_transition  | transition | earlier   |
  *
- * A transition table may be `NULL` only when `transition_count` is 0. A dash
- * means `SIZE_MAX`. Check 1 returns ::efsm_result_invalid_argument; every other
- * problem returns ::efsm_result_invalid_definition.
+ * A transition table may be `NULL` only when `transition_count` is 0. A
+ * transition is hidden when an earlier one with the same source and event has
+ * no guard, because that one is always selected first. Checks 6 to 8 run for
+ * each transition, in table order, before the next transition is checked. A
+ * dash means `SIZE_MAX`. Check 1 returns ::efsm_result_invalid_argument; every
+ * other problem returns ::efsm_result_invalid_definition.
  * Validation proves the structure of the tables only: it cannot prove that
  * guards are correct or that two guards never overlap.
  *
