@@ -149,3 +149,60 @@ efsm_result_t efsm_validate_definition(const efsm_definition_t *definition,
     set_issue(issue, efsm_validation_none, SIZE_MAX, SIZE_MAX);
     return efsm_result_ok;
 }
+
+/**
+ * @brief Returns the definition of the active state.
+ * @param fsm Initialized instance.
+ * @return The entry of the state table for the active state.
+ */
+static const efsm_state_def_t *current_state(const efsm_t *fsm)
+{
+    return &fsm->definition->states[fsm->state_index];
+}
+
+efsm_result_t efsm_init(efsm_t *fsm, const efsm_definition_t *definition, void *context)
+{
+    /* Nothing is modified before all the checks pass. */
+    if ((fsm == NULL) || (definition == NULL))
+    {
+        return efsm_result_invalid_argument;
+    }
+    if (fsm->initialized)
+    {
+        return efsm_result_already_initialized;
+    }
+    if (efsm_validate_definition(definition, NULL) != efsm_result_ok)
+    {
+        return efsm_result_invalid_definition;
+    }
+
+    fsm->definition = definition;
+    fsm->context = context;
+    fsm->state_index = find_state_index(definition, definition->initial_state);
+    fsm->initialized = true;
+    return efsm_result_ok;
+}
+
+efsm_result_t efsm_get_state(const efsm_t *fsm, efsm_state_t *state)
+{
+    if ((fsm == NULL) || (state == NULL))
+    {
+        return efsm_result_invalid_argument;
+    }
+    if (!fsm->initialized)
+    {
+        return efsm_result_not_initialized;
+    }
+    *state = current_state(fsm)->state;
+    return efsm_result_ok;
+}
+
+bool efsm_is_in_state(const efsm_t *fsm, efsm_state_t state)
+{
+    return (fsm != NULL) && fsm->initialized && (current_state(fsm)->state == state);
+}
+
+bool efsm_is_initialized(const efsm_t *fsm)
+{
+    return (fsm != NULL) && fsm->initialized;
+}
