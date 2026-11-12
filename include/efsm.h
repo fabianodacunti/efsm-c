@@ -170,6 +170,52 @@ typedef struct
     {(states), EFSM_COUNT(states), (transitions), EFSM_COUNT(transitions), (initial_state)}
 
 /**
+ * @brief Result of a library operation.
+ */
+typedef enum
+{
+    efsm_result_ok = 0,              /**< Operation completed. */
+    efsm_result_invalid_argument,    /**< A required pointer is `NULL` or an argument is inconsistent. */
+    efsm_result_invalid_definition   /**< The definition failed validation. */
+} efsm_result_t;
+
+/**
+ * @brief Category of the first problem found by definition validation.
+ *
+ * @details efsm_validate_definition() stores it in
+ * efsm_validation_issue_t::code.
+ */
+typedef enum
+{
+    efsm_validation_none = 0,              /**< No problem: the definition is valid. */
+    efsm_validation_invalid_argument,      /**< The definition pointer is `NULL`. */
+    efsm_validation_no_states,             /**< `state_count` is 0. */
+    efsm_validation_missing_table,         /**< `NULL` state table, or `NULL` transition table with entries. */
+    efsm_validation_duplicate_state,       /**< A state identifier appears more than once. */
+    efsm_validation_initial_state_missing, /**< `initial_state` is not in the state table. */
+    efsm_validation_source_missing,        /**< A transition source is not in the state table. */
+    efsm_validation_target_missing,        /**< A transition target is not in the state table. */
+    efsm_validation_unreachable_transition /**< An earlier unguarded entry has the same source and event. */
+} efsm_validation_error_t;
+
+/**
+ * @brief Category and location of the first problem found by definition
+ *        validation.
+ *
+ * @details Filled by efsm_validate_definition(). The indexes are positions in
+ * the state table or in the transition table, depending on the problem. For
+ * example, a state table whose entries 1 and 3 have the same identifier gives
+ * `code == efsm_validation_duplicate_state`, `index == 3` and
+ * `related_index == 1`.
+ */
+typedef struct
+{
+    efsm_validation_error_t code; /**< Problem category; ::efsm_validation_none on success. */
+    size_t index;                 /**< Index of the offending table entry; `SIZE_MAX` when not applicable. */
+    size_t related_index;         /**< Index of the related entry; `SIZE_MAX` when not applicable. */
+} efsm_validation_issue_t;
+
+/**
  * @brief State machine instance.
  *
  * @details The structure is public only so that instances can have static or
@@ -189,6 +235,45 @@ typedef struct
     size_t state_index;                  /**< Internal: state table index of the active state; valid while initialized. */
     bool initialized;                    /**< Internal: `true` between efsm_init() and efsm_deinit(). */
 } efsm_t;
+
+/**
+ * @brief Checks a definition without initializing an instance.
+ *
+ * @details The checks run in this order and stop at the first problem found.
+ * The issue code is `efsm_validation_` followed by the name in the table;
+ * `index` and `related_index` locate the problem:
+ *
+ * | # | Check                                      | Code                    | Index      | Related   |
+ * | - | ------------------------------------------ | ----------------------- | ---------- | --------- |
+ * | 1 | `definition` is `NULL`                     | invalid_argument        | -          | -         |
+ * | 2 | `state_count` is 0                         | no_states               | -          | -         |
+ * | 3 | No state table, or no transition table     | missing_table           | -          | -         |
+ * | 4 | A state identifier repeats an earlier one  | duplicate_state         | repeated   | first     |
+ * | 5 | `initial_state` is not a defined state     | initial_state_missing   | -          | -         |
+ * | 6 | A transition source is not a defined state | source_missing          | transition | -         |
+ * | 7 | A transition target is not a defined state | target_missing          | transition | -         |
+ * | 8 | Hidden by an earlier unguarded transition  | unreachable_transition  | transition | earlier   |
+ *
+ * A transition table may be `NULL` only when `transition_count` is 0. A
+ * transition is hidden when an earlier one with the same source and event has
+ * no guard, because that one is always selected first. Checks 6 to 8 run for
+ * each transition, in table order, before the next transition is checked. A
+ * dash means `SIZE_MAX`. Check 1 returns ::efsm_result_invalid_argument; every
+ * other problem returns ::efsm_result_invalid_definition.
+ * Validation proves the structure of the tables only: it cannot prove that
+ * guards are correct or that two guards never overlap.
+ *
+ * @param definition Definition to check; may be `NULL`.
+ * @param issue      Receives the category and location of the first problem,
+ *                   or ::efsm_validation_none on success; may be `NULL`. When
+ *                   it is not `NULL`, it is always filled, also on success.
+ *                   Indexes that do not apply are set to `SIZE_MAX`.
+ * @return ::efsm_result_ok if the definition is valid,
+ *         ::efsm_result_invalid_argument if `definition` is `NULL`, or
+ *         ::efsm_result_invalid_definition for any other problem.
+ */
+efsm_result_t efsm_validate_definition(const efsm_definition_t *definition,
+                                       efsm_validation_issue_t *issue);
 
 #ifdef __cplusplus
 }

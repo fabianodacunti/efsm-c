@@ -10,3 +10,142 @@
  */
 
 #include "efsm.h"
+
+/**
+ * @brief Fills a validation issue when the caller provided one.
+ * @param issue         Issue to fill; may be `NULL`.
+ * @param code          Problem category.
+ * @param index         Index of the offending table entry, or `SIZE_MAX`.
+ * @param related_index Index of the related table entry, or `SIZE_MAX`.
+ */
+static void set_issue(efsm_validation_issue_t *issue, efsm_validation_error_t code,
+                      size_t index, size_t related_index)
+{
+    if (issue != NULL)
+    {
+        issue->code = code;
+        issue->index = index;
+        issue->related_index = related_index;
+    }
+}
+
+/**
+ * @brief Finds a state identifier in the state table.
+ * @param definition Definition to search; its state table is not `NULL`.
+ * @param state      State identifier to find.
+ * @return Index of the first entry with that identifier, or `SIZE_MAX` if no
+ *         entry has it.
+ */
+static size_t find_state_index(const efsm_definition_t *definition, efsm_state_t state)
+{
+    size_t i;
+
+    for (i = 0u; i < definition->state_count; ++i)
+    {
+        if (definition->states[i].state == state)
+        {
+            return i;
+        }
+    }
+    return SIZE_MAX;
+}
+
+/**
+ * @brief Checks one transition: checks 6 to 8 of efsm_validate_definition().
+ * @param definition    Definition being validated; checks 1 to 5 passed.
+ * @param index         Index of the transition in the transition table.
+ * @param related_index Receives the index of the related entry, or `SIZE_MAX`.
+ * @return The category of the first failing check, or ::efsm_validation_none.
+ */
+static efsm_validation_error_t check_transition(const efsm_definition_t *definition,
+                                                size_t index, size_t *related_index)
+{
+    const efsm_transition_def_t *transition = &definition->transitions[index];
+    size_t earlier;
+
+    *related_index = SIZE_MAX;
+
+    if (find_state_index(definition, transition->source) == SIZE_MAX)
+    {
+        return efsm_validation_source_missing;
+    }
+    if (find_state_index(definition, transition->target) == SIZE_MAX)
+    {
+        return efsm_validation_target_missing;
+    }
+
+    /* An unguarded transition is always enabled, so a later one with the same
+     * source and event could never be selected. */
+    for (earlier = 0u; earlier < index; ++earlier)
+    {
+        const efsm_transition_def_t *other = &definition->transitions[earlier];
+
+        if ((other->source == transition->source) && (other->event == transition->event) &&
+            (other->guard == NULL))
+        {
+            *related_index = earlier;
+            return efsm_validation_unreachable_transition;
+        }
+    }
+    return efsm_validation_none;
+}
+
+efsm_result_t efsm_validate_definition(const efsm_definition_t *definition,
+                                       efsm_validation_issue_t *issue)
+{
+    size_t i;
+    size_t related; /* Related index reported by check_transition(). */
+    efsm_validation_error_t code;
+
+    if (definition == NULL)
+    {
+        set_issue(issue, efsm_validation_invalid_argument, SIZE_MAX, SIZE_MAX);
+        return efsm_result_invalid_argument;
+    }
+
+    if (definition->state_count == 0u)
+    {
+        set_issue(issue, efsm_validation_no_states, SIZE_MAX, SIZE_MAX);
+        return efsm_result_invalid_definition;
+    }
+
+    /* A transition table may be NULL only when it has no entries. */
+    if ((definition->states == NULL) ||
+        ((definition->transitions == NULL) && (definition->transition_count > 0u)))
+    {
+        set_issue(issue, efsm_validation_missing_table, SIZE_MAX, SIZE_MAX);
+        return efsm_result_invalid_definition;
+    }
+
+    /* find_state_index() returns the first occurrence, so an earlier index
+     * means that entry i repeats an identifier already seen. */
+    for (i = 1u; i < definition->state_count; ++i)
+    {
+        size_t first = find_state_index(definition, definition->states[i].state);
+
+        if (first < i)
+        {
+            set_issue(issue, efsm_validation_duplicate_state, i, first);
+            return efsm_result_invalid_definition;
+        }
+    }
+
+    if (find_state_index(definition, definition->initial_state) == SIZE_MAX)
+    {
+        set_issue(issue, efsm_validation_initial_state_missing, SIZE_MAX, SIZE_MAX);
+        return efsm_result_invalid_definition;
+    }
+
+    for (i = 0u; i < definition->transition_count; ++i)
+    {
+        code = check_transition(definition, i, &related);
+        if (code != efsm_validation_none)
+        {
+            set_issue(issue, code, i, related);
+            return efsm_result_invalid_definition;
+        }
+    }
+
+    set_issue(issue, efsm_validation_none, SIZE_MAX, SIZE_MAX);
+    return efsm_result_ok;
+}
