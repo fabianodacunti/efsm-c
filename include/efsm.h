@@ -171,12 +171,20 @@ typedef struct
 
 /**
  * @brief Result of a library operation.
+ *
+ * @details When several errors apply, every function reports the first one in
+ * the same order: invalid arguments (::efsm_result_invalid_argument), then the
+ * state of the instance (::efsm_result_already_initialized or
+ * ::efsm_result_not_initialized), then the definition
+ * (::efsm_result_invalid_definition).
  */
 typedef enum
 {
     efsm_result_ok = 0,              /**< Operation completed. */
     efsm_result_invalid_argument,    /**< A required pointer is `NULL` or an argument is inconsistent. */
-    efsm_result_invalid_definition   /**< The definition failed validation. */
+    efsm_result_invalid_definition,  /**< The definition failed validation. */
+    efsm_result_already_initialized, /**< efsm_init() called on an initialized instance. */
+    efsm_result_not_initialized      /**< The instance is not initialized. */
 } efsm_result_t;
 
 /**
@@ -260,6 +268,7 @@ typedef struct
  * each transition, in table order, before the next transition is checked. A
  * dash means `SIZE_MAX`. Check 1 returns ::efsm_result_invalid_argument; every
  * other problem returns ::efsm_result_invalid_definition.
+ * efsm_init() performs the same validation.
  * Validation proves the structure of the tables only: it cannot prove that
  * guards are correct or that two guards never overlap.
  *
@@ -274,6 +283,69 @@ typedef struct
  */
 efsm_result_t efsm_validate_definition(const efsm_definition_t *definition,
                                        efsm_validation_issue_t *issue);
+
+/**
+ * @brief Initializes an instance and makes the initial state current.
+ *
+ * @details On success, the function validates the definition, stores the
+ * definition pointer and the context, makes the initial state current and
+ * marks the instance initialized.
+ *
+ * Errors are checked in this order: `fsm` or `definition` is `NULL`, instance
+ * already initialized, invalid definition. On error the instance is not
+ * modified.
+ *
+ * @param fsm        Instance to initialize. Before its first initialization it
+ *                   must be zero-initialized (`efsm_t fsm = {0};` or static
+ *                   storage).
+ * @param definition Definition; it must remain valid and unchanged while the
+ *                   instance uses it.
+ * @param context    Application context passed to every callback; may be
+ *                   `NULL`.
+ * @return ::efsm_result_ok, ::efsm_result_invalid_argument,
+ *         ::efsm_result_already_initialized or ::efsm_result_invalid_definition.
+ *
+ * @warning An instance with indeterminate content violates the contract; the
+ *          library cannot detect it.
+ * @note The initial state must correspond to a known physical condition of the
+ *       system. When it is not known (for example, the position of a
+ *       mechanism), perform a homing or reference procedure before
+ *       initialization.
+ */
+efsm_result_t efsm_init(efsm_t *fsm, const efsm_definition_t *definition, void *context);
+
+/**
+ * @brief Reads the current state of an instance.
+ *
+ * @details Errors are checked in this order: `fsm` or `state` is `NULL`,
+ * instance not initialized.
+ *
+ * @param fsm   Instance to query.
+ * @param state Receives the current state; not modified when an error is
+ *              returned.
+ * @return ::efsm_result_ok, ::efsm_result_invalid_argument or
+ *         ::efsm_result_not_initialized.
+ */
+efsm_result_t efsm_get_state(const efsm_t *fsm, efsm_state_t *state);
+
+/**
+ * @brief Tells whether an instance is initialized and in a given state.
+ * @param fsm   Instance to query; may be `NULL`.
+ * @param state State identifier to compare with the current state.
+ * @return `true` if the instance is initialized and its current state is
+ *         `state`; `false` otherwise, also for a `NULL` instance.
+ * @note This is a query, not a synchronization mechanism.
+ */
+bool efsm_is_in_state(const efsm_t *fsm, efsm_state_t state);
+
+/**
+ * @brief Tells whether an instance is initialized.
+ * @param fsm Instance to query; may be `NULL`.
+ * @return `true` if the instance is initialized; `false` otherwise, also for a
+ *         `NULL` instance.
+ * @note This is a query, not a synchronization mechanism.
+ */
+bool efsm_is_initialized(const efsm_t *fsm);
 
 #ifdef __cplusplus
 }

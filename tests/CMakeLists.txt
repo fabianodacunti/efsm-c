@@ -6,3 +6,4 @@ function(efsm_add_test name)
 endfunction()
 
 efsm_add_test(test_definition)
+efsm_add_test(test_lifecycle)
