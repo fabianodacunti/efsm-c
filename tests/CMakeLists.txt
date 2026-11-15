@@ -7,3 +7,4 @@ endfunction()
 
 efsm_add_test(test_definition)
 efsm_add_test(test_lifecycle)
+efsm_add_test(test_dispatch)

@@ -184,7 +184,9 @@ typedef enum
     efsm_result_invalid_argument,    /**< A required pointer is `NULL` or an argument is inconsistent. */
     efsm_result_invalid_definition,  /**< The definition failed validation. */
     efsm_result_already_initialized, /**< efsm_init() called on an initialized instance. */
-    efsm_result_not_initialized      /**< The instance is not initialized. */
+    efsm_result_not_initialized,     /**< The instance is not initialized. */
+    efsm_result_transitioned,        /**< efsm_dispatch() executed a transition. */
+    efsm_result_no_transition        /**< efsm_dispatch() found no enabled transition; not an error. */
 } efsm_result_t;
 
 /**
@@ -313,6 +315,31 @@ efsm_result_t efsm_validate_definition(const efsm_definition_t *definition,
  *       initialization.
  */
 efsm_result_t efsm_init(efsm_t *fsm, const efsm_definition_t *definition, void *context);
+
+/**
+ * @brief Processes one event to completion.
+ *
+ * @details The transitions whose source is the current state and whose event
+ * is `event->event` are candidates, and the first one in table order is
+ * executed. If there is none, the state does not change and
+ * ::efsm_result_no_transition is returned; this is a normal result, not an
+ * error.
+ *
+ * The selected transition runs its action, which receives `event`, and makes
+ * the target current.
+ *
+ * Errors are checked in this order: `fsm` or `event` is `NULL`, instance not
+ * initialized. On error the instance is not modified and no callback runs.
+ *
+ * @param fsm   Instance.
+ * @param event Event and optional payload. It must remain valid during the
+ *              call; the library does not copy or retain it.
+ * @return ::efsm_result_transitioned, ::efsm_result_no_transition,
+ *         ::efsm_result_invalid_argument or ::efsm_result_not_initialized.
+ * @note Each call executes at most one transition. The lookup is a linear scan
+ *       of the transition table.
+ */
+efsm_result_t efsm_dispatch(efsm_t *fsm, const efsm_event_data_t *event);
 
 /**
  * @brief Reads the current state of an instance.
