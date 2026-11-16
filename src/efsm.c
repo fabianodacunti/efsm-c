@@ -177,7 +177,9 @@ static const efsm_state_def_t *current_state(const efsm_t *fsm)
 /**
  * @brief Finds the transition to execute for the active state and an event.
  *
- * @details Examines the candidates in table order and returns the first one.
+ * @details Examines the candidates in table order and returns the first
+ * enabled one, whose guard is `NULL` or returns `true`. Later entries are not
+ * examined, so their guards are not called.
  *
  * @param fsm   Initialized instance.
  * @param event Event being dispatched.
@@ -194,7 +196,9 @@ static const efsm_transition_def_t *select_transition(const efsm_t *fsm,
     {
         const efsm_transition_def_t *transition = &definition->transitions[i];
 
-        if ((transition->source == state) && (transition->event == event->event))
+        /* The guard is called only for a candidate. */
+        if ((transition->source == state) && (transition->event == event->event) &&
+            ((transition->guard == NULL) || transition->guard(fsm->context, event)))
         {
             return transition;
         }

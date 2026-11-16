@@ -24,6 +24,7 @@ enum
 enum
 {
     event_next = 1,
+    event_pick,
     event_unused
 };
 
@@ -31,6 +32,7 @@ enum
 typedef struct
 {
     int actions;  /**< Number of actions run. */
+    bool go_left; /**< Read by the guard of event_pick. */
 } test_context_t;
 
 /**
@@ -42,6 +44,18 @@ static void count(void *context, const efsm_event_data_t *event)
 {
     (void)event;
     ((test_context_t *)context)->actions++;
+}
+
+/**
+ * @brief Guard of event_pick: true when the context asks to go left.
+ * @param context Pointer to the test_context_t.
+ * @param event   Unused.
+ * @return test_context_t::go_left.
+ */
+static bool go_left(const void *context, const efsm_event_data_t *event)
+{
+    (void)event;
+    return ((const test_context_t *)context)->go_left;
 }
 
 /** Three states without callbacks. */
@@ -56,6 +70,8 @@ static const efsm_transition_def_t transitions[] = {
     {state_a, event_next, NULL,    state_b, count},
     {state_b, event_next, NULL,    state_c, count},
     {state_c, event_next, NULL,    state_a, NULL},
+    {state_a, event_pick, go_left, state_b, NULL},
+    {state_a, event_pick, NULL,    state_c, NULL},
 };
 
 /** Definition of the test machine. */
@@ -103,6 +119,25 @@ static void dispatch_errors(void)
     CHECK(efsm_dispatch(&fsm, &next) == efsm_result_not_initialized);
 }
 
+/** @brief The first enabled transition wins; the unguarded one is the default. */
+static void guard_selects_transition(void)
+{
+    const efsm_event_data_t pick = {event_pick, NULL, 0u};
+    efsm_t left = {0};
+    efsm_t right = {0};
+    test_context_t go = {0};
+    test_context_t stay = {0};
+
+    go.go_left = true;
+    CHECK(efsm_init(&left, &definition, &go) == efsm_result_ok);
+    CHECK(efsm_dispatch(&left, &pick) == efsm_result_transitioned);
+    CHECK(efsm_is_in_state(&left, state_b));
+
+    CHECK(efsm_init(&right, &definition, &stay) == efsm_result_ok);
+    CHECK(efsm_dispatch(&right, &pick) == efsm_result_transitioned);
+    CHECK(efsm_is_in_state(&right, state_c));
+}
+
 /**
  * @brief Runs the dispatch tests.
  * @return `EXIT_SUCCESS` if every check passed, `EXIT_FAILURE` otherwise.
@@ -112,5 +147,6 @@ int main(void)
     RUN_TEST(dispatch_changes_state);
     RUN_TEST(unknown_event_is_ignored);
     RUN_TEST(dispatch_errors);
+    RUN_TEST(guard_selects_transition);
     return test_report();
 }

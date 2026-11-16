@@ -114,7 +114,8 @@ typedef struct
  * @brief Definition of one transition, supplied by the application.
  *
  * @details Transitions with the same source and event are examined in table
- * order and the first one is executed.
+ * order and the first enabled one is executed. An unguarded entry is the
+ * default alternative and must follow the guarded ones.
  */
 typedef struct
 {
@@ -320,8 +321,11 @@ efsm_result_t efsm_init(efsm_t *fsm, const efsm_definition_t *definition, void *
  * @brief Processes one event to completion.
  *
  * @details The transitions whose source is the current state and whose event
- * is `event->event` are candidates, and the first one in table order is
- * executed. If there is none, the state does not change and
+ * is `event->event` are candidates. They are examined in table order: a
+ * candidate is enabled when its guard is `NULL` or returns `true`, and the
+ * first enabled one is executed. Later entries are not examined and their
+ * guards are not called. If no candidate is enabled, only the guards already
+ * evaluated have run, the state does not change and
  * ::efsm_result_no_transition is returned; this is a normal result, not an
  * error.
  *
