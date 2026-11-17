@@ -151,6 +151,20 @@ efsm_result_t efsm_validate_definition(const efsm_definition_t *definition,
 }
 
 /**
+ * @brief Calls an optional callback.
+ * @param callback Callback to call; nothing happens when it is `NULL`.
+ * @param context  Application context passed to the callback.
+ * @param event    Event being processed.
+ */
+static void run_callback(efsm_action_fn callback, void *context, const efsm_event_data_t *event)
+{
+    if (callback != NULL)
+    {
+        callback(context, event);
+    }
+}
+
+/**
  * @brief Returns the definition of the active state.
  * @param fsm Initialized instance.
  * @return The entry of the state table for the active state.
@@ -158,6 +172,38 @@ efsm_result_t efsm_validate_definition(const efsm_definition_t *definition,
 static const efsm_state_def_t *current_state(const efsm_t *fsm)
 {
     return &fsm->definition->states[fsm->state_index];
+}
+
+/**
+ * @brief Finds the transition to execute for the active state and an event.
+ *
+ * @details Examines the candidates in table order and returns the first
+ * enabled one, whose guard is `NULL` or returns `true`. Later entries are not
+ * examined, so their guards are not called.
+ *
+ * @param fsm   Initialized instance.
+ * @param event Event being dispatched.
+ * @return The selected transition, or `NULL` when there is none.
+ */
+static const efsm_transition_def_t *select_transition(const efsm_t *fsm,
+                                                      const efsm_event_data_t *event)
+{
+    const efsm_definition_t *definition = fsm->definition;
+    efsm_state_t state = current_state(fsm)->state;
+    size_t i;
+
+    for (i = 0u; i < definition->transition_count; ++i)
+    {
+        const efsm_transition_def_t *transition = &definition->transitions[i];
+
+        /* The guard is called only for a candidate. */
+        if ((transition->source == state) && (transition->event == event->event) &&
+            ((transition->guard == NULL) || transition->guard(fsm->context, event)))
+        {
+            return transition;
+        }
+    }
+    return NULL;
 }
 
 efsm_result_t efsm_init(efsm_t *fsm, const efsm_definition_t *definition, void *context)
@@ -181,6 +227,30 @@ efsm_result_t efsm_init(efsm_t *fsm, const efsm_definition_t *definition, void *
     fsm->state_index = find_state_index(definition, definition->initial_state);
     fsm->initialized = true;
     return efsm_result_ok;
+}
+
+efsm_result_t efsm_dispatch(efsm_t *fsm, const efsm_event_data_t *event)
+{
+    const efsm_transition_def_t *transition;
+
+    /* Nothing is modified before all the checks pass. */
+    if ((fsm == NULL) || (event == NULL) || ((event->data == NULL) && (event->data_size > 0u)))
+    {
+        return efsm_result_invalid_argument;
+    }
+    if (!fsm->initialized)
+    {
+        return efsm_result_not_initialized;
+    }
+
+    transition = select_transition(fsm, event);
+    if (transition == NULL)
+    {
+        return efsm_result_no_transition;
+    }
+    run_callback(transition->action, fsm->context, event);
+    fsm->state_index = find_state_index(fsm->definition, transition->target);
+    return efsm_result_transitioned;
 }
 
 efsm_result_t efsm_get_state(const efsm_t *fsm, efsm_state_t *state)

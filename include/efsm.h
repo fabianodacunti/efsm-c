@@ -59,6 +59,13 @@ typedef uint16_t efsm_event_t;
  * payload, and passes the same pointer to every guard and callback. The event
  * and its payload must remain valid during the whole call to efsm_dispatch().
  *
+ * | `data`     | `data_size` | Meaning                          |
+ * | ---------- | ----------- | -------------------------------- |
+ * | `NULL`     | 0           | No payload                       |
+ * | not `NULL` | 0           | No payload; `data` is not read   |
+ * | not `NULL` | > 0         | Payload                          |
+ * | `NULL`     | > 0         | Rejected as an invalid argument  |
+ *
  * @note The application knows the payload format from the event identifier and
  *       must check `data_size` before reading `data`.
  */
@@ -114,7 +121,8 @@ typedef struct
  * @brief Definition of one transition, supplied by the application.
  *
  * @details Transitions with the same source and event are examined in table
- * order and the first one is executed.
+ * order and the first enabled one is executed. An unguarded entry is the
+ * default alternative and must follow the guarded ones.
  */
 typedef struct
 {
@@ -184,7 +192,9 @@ typedef enum
     efsm_result_invalid_argument,    /**< A required pointer is `NULL` or an argument is inconsistent. */
     efsm_result_invalid_definition,  /**< The definition failed validation. */
     efsm_result_already_initialized, /**< efsm_init() called on an initialized instance. */
-    efsm_result_not_initialized      /**< The instance is not initialized. */
+    efsm_result_not_initialized,     /**< The instance is not initialized. */
+    efsm_result_transitioned,        /**< efsm_dispatch() executed a transition. */
+    efsm_result_no_transition        /**< efsm_dispatch() found no enabled transition; not an error. */
 } efsm_result_t;
 
 /**
@@ -313,6 +323,35 @@ efsm_result_t efsm_validate_definition(const efsm_definition_t *definition,
  *       initialization.
  */
 efsm_result_t efsm_init(efsm_t *fsm, const efsm_definition_t *definition, void *context);
+
+/**
+ * @brief Processes one event to completion.
+ *
+ * @details The transitions whose source is the current state and whose event
+ * is `event->event` are candidates. They are examined in table order: a
+ * candidate is enabled when its guard is `NULL` or returns `true`, and the
+ * first enabled one is executed. Later entries are not examined and their
+ * guards are not called. If no candidate is enabled, only the guards already
+ * evaluated have run, the state does not change and
+ * ::efsm_result_no_transition is returned; this is a normal result, not an
+ * error.
+ *
+ * The selected transition runs its action, which receives `event`, and makes
+ * the target current.
+ *
+ * Errors are checked in this order: `fsm` or `event` is `NULL` or the payload
+ * is inconsistent (`data == NULL` with `data_size > 0`), instance not
+ * initialized. On error the instance is not modified and no callback runs.
+ *
+ * @param fsm   Instance.
+ * @param event Event and optional payload. It must remain valid during the
+ *              call; the library does not copy or retain it.
+ * @return ::efsm_result_transitioned, ::efsm_result_no_transition,
+ *         ::efsm_result_invalid_argument or ::efsm_result_not_initialized.
+ * @note Each call executes at most one transition. The lookup is a linear scan
+ *       of the transition table.
+ */
+efsm_result_t efsm_dispatch(efsm_t *fsm, const efsm_event_data_t *event);
 
 /**
  * @brief Reads the current state of an instance.
