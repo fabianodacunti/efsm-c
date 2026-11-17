@@ -59,6 +59,13 @@ typedef uint16_t efsm_event_t;
  * payload, and passes the same pointer to every guard and callback. The event
  * and its payload must remain valid during the whole call to efsm_dispatch().
  *
+ * | `data`     | `data_size` | Meaning                          |
+ * | ---------- | ----------- | -------------------------------- |
+ * | `NULL`     | 0           | No payload                       |
+ * | not `NULL` | 0           | No payload; `data` is not read   |
+ * | not `NULL` | > 0         | Payload                          |
+ * | `NULL`     | > 0         | Rejected as an invalid argument  |
+ *
  * @note The application knows the payload format from the event identifier and
  *       must check `data_size` before reading `data`.
  */
@@ -332,7 +339,8 @@ efsm_result_t efsm_init(efsm_t *fsm, const efsm_definition_t *definition, void *
  * The selected transition runs its action, which receives `event`, and makes
  * the target current.
  *
- * Errors are checked in this order: `fsm` or `event` is `NULL`, instance not
+ * Errors are checked in this order: `fsm` or `event` is `NULL` or the payload
+ * is inconsistent (`data == NULL` with `data_size > 0`), instance not
  * initialized. On error the instance is not modified and no callback runs.
  *
  * @param fsm   Instance.

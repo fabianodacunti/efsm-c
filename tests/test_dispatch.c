@@ -25,6 +25,7 @@ enum
 {
     event_next = 1,
     event_pick,
+    event_load,
     event_unused
 };
 
@@ -33,6 +34,7 @@ typedef struct
 {
     int actions;  /**< Number of actions run. */
     bool go_left; /**< Read by the guard of event_pick. */
+    int loaded;   /**< Value received by the last event_load. */
 } test_context_t;
 
 /**
@@ -58,6 +60,19 @@ static bool go_left(const void *context, const efsm_event_data_t *event)
     return ((const test_context_t *)context)->go_left;
 }
 
+/**
+ * @brief Action of event_load: stores the `int` carried by the event.
+ * @param context Pointer to the test_context_t.
+ * @param event   Event with an `int` payload.
+ */
+static void load(void *context, const efsm_event_data_t *event)
+{
+    if (event->data_size == sizeof(int))
+    {
+        ((test_context_t *)context)->loaded = *(const int *)event->data;
+    }
+}
+
 /** Three states without callbacks. */
 static const efsm_state_def_t states[] = {
     {state_a, NULL, NULL},
@@ -72,6 +87,7 @@ static const efsm_transition_def_t transitions[] = {
     {state_c, event_next, NULL,    state_a, NULL},
     {state_a, event_pick, go_left, state_b, NULL},
     {state_a, event_pick, NULL,    state_c, NULL},
+    {state_a, event_load, NULL,    state_b, load},
 };
 
 /** Definition of the test machine. */
@@ -138,6 +154,31 @@ static void guard_selects_transition(void)
     CHECK(efsm_is_in_state(&right, state_c));
 }
 
+/** @brief The action receives the payload of the event. */
+static void action_reads_payload(void)
+{
+    const int value = 42;
+    const efsm_event_data_t loaded = {event_load, &value, sizeof(value)};
+    efsm_t fsm = {0};
+    test_context_t context = {0};
+
+    CHECK(efsm_init(&fsm, &definition, &context) == efsm_result_ok);
+    CHECK(efsm_dispatch(&fsm, &loaded) == efsm_result_transitioned);
+    CHECK(context.loaded == 42);
+}
+
+/** @brief A size without data is an invalid argument. */
+static void payload_without_data_fails(void)
+{
+    const efsm_event_data_t broken = {event_load, NULL, sizeof(int)};
+    efsm_t fsm = {0};
+    test_context_t context = {0};
+
+    CHECK(efsm_init(&fsm, &definition, &context) == efsm_result_ok);
+    CHECK(efsm_dispatch(&fsm, &broken) == efsm_result_invalid_argument);
+    CHECK(efsm_is_in_state(&fsm, state_a));
+}
+
 /**
  * @brief Runs the dispatch tests.
  * @return `EXIT_SUCCESS` if every check passed, `EXIT_FAILURE` otherwise.
@@ -148,5 +189,7 @@ int main(void)
     RUN_TEST(unknown_event_is_ignored);
     RUN_TEST(dispatch_errors);
     RUN_TEST(guard_selects_transition);
+    RUN_TEST(action_reads_payload);
+    RUN_TEST(payload_without_data_fails);
     return test_report();
 }

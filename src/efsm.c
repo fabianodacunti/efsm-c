@@ -234,7 +234,7 @@ efsm_result_t efsm_dispatch(efsm_t *fsm, const efsm_event_data_t *event)
     const efsm_transition_def_t *transition;
 
     /* Nothing is modified before all the checks pass. */
-    if ((fsm == NULL) || (event == NULL))
+    if ((fsm == NULL) || (event == NULL) || ((event->data == NULL) && (event->data_size > 0u)))
     {
         return efsm_result_invalid_argument;
     }
