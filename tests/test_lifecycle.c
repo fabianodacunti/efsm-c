@@ -41,6 +41,9 @@ static const efsm_transition_def_t transitions[] = {
 static const efsm_definition_t definition =
     EFSM_DEFINITION(states, transitions, state_off);
 
+/** Toggle event, without payload. */
+static const efsm_event_data_t toggle = {event_toggle, NULL, 0u};
+
 /** @brief efsm_init() makes the initial state current. */
 static void init_enters_initial_state(void)
 {
@@ -100,6 +103,40 @@ static void queries_without_instance(void)
     CHECK(!efsm_is_in_state(NULL, state_off));
 }
 
+/** @brief efsm_reset() returns to the initial state. */
+static void reset_returns_to_initial(void)
+{
+    efsm_t fsm = {0};
+
+    CHECK(efsm_init(&fsm, &definition, NULL) == efsm_result_ok);
+    CHECK(efsm_dispatch(&fsm, &toggle) == efsm_result_transitioned);
+    CHECK(efsm_is_in_state(&fsm, state_on));
+    CHECK(efsm_reset(&fsm) == efsm_result_ok);
+    CHECK(efsm_is_in_state(&fsm, state_off));
+}
+
+/** @brief efsm_deinit() ends the instance, which can be initialized again. */
+static void deinit_allows_new_init(void)
+{
+    efsm_t fsm = {0};
+
+    CHECK(efsm_init(&fsm, &definition, NULL) == efsm_result_ok);
+    CHECK(efsm_deinit(&fsm) == efsm_result_ok);
+    CHECK(!efsm_is_initialized(&fsm));
+    CHECK(efsm_init(&fsm, &definition, NULL) == efsm_result_ok);
+}
+
+/** @brief efsm_reset() and efsm_deinit() need an initialized instance. */
+static void reset_and_deinit_need_init(void)
+{
+    efsm_t fsm = {0};
+
+    CHECK(efsm_reset(NULL) == efsm_result_invalid_argument);
+    CHECK(efsm_deinit(NULL) == efsm_result_invalid_argument);
+    CHECK(efsm_reset(&fsm) == efsm_result_not_initialized);
+    CHECK(efsm_deinit(&fsm) == efsm_result_not_initialized);
+}
+
 /**
  * @brief Runs the lifecycle tests.
  * @return `EXIT_SUCCESS` if every check passed, `EXIT_FAILURE` otherwise.
@@ -111,5 +148,8 @@ int main(void)
     RUN_TEST(init_bad_definition_fails);
     RUN_TEST(init_twice_fails);
     RUN_TEST(queries_without_instance);
+    RUN_TEST(reset_returns_to_initial);
+    RUN_TEST(deinit_allows_new_init);
+    RUN_TEST(reset_and_deinit_need_init);
     return test_report();
 }
