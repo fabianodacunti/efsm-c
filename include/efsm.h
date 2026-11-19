@@ -104,6 +104,11 @@ typedef bool (*efsm_guard_fn)(const void *context, const efsm_event_data_t *even
  *
  * @param context Application context given to efsm_init(); may be `NULL`.
  * @param event   Event being dispatched during a transition.
+ *
+ * @warning During efsm_init(), efsm_reset() and efsm_deinit(), `entry` and
+ *          `exit` receive `event == NULL` (the event pointer itself, not only
+ *          its payload). Every callback that reads `event` must check it for
+ *          `NULL` first.
  */
 typedef void (*efsm_action_fn)(void *context, const efsm_event_data_t *event);
 
@@ -299,11 +304,13 @@ efsm_result_t efsm_validate_definition(const efsm_definition_t *definition,
  *
  * @details On success, the function validates the definition, stores the
  * definition pointer and the context, makes the initial state current and
- * marks the instance initialized.
+ * marks the instance initialized. Then it calls the `entry` callback of the
+ * initial state with `event == NULL`; during that call the instance is already
+ * in the initial state.
  *
  * Errors are checked in this order: `fsm` or `definition` is `NULL`, instance
  * already initialized, invalid definition. On error the instance is not
- * modified.
+ * modified and no callback runs.
  *
  * @param fsm        Instance to initialize. Before its first initialization it
  *                   must be zero-initialized (`efsm_t fsm = {0};` or static
@@ -336,8 +343,9 @@ efsm_result_t efsm_init(efsm_t *fsm, const efsm_definition_t *definition, void *
  * ::efsm_result_no_transition is returned; this is a normal result, not an
  * error.
  *
- * The selected transition runs its action, which receives `event`, and makes
- * the target current.
+ * A transition runs the `exit` callback of the source state, the transition
+ * action, makes the target current and runs the `entry` callback of the
+ * target. Every callback receives `event`.
  *
  * Errors are checked in this order: `fsm` or `event` is `NULL` or the payload
  * is inconsistent (`data == NULL` with `data_size > 0`), instance not
@@ -356,7 +364,10 @@ efsm_result_t efsm_dispatch(efsm_t *fsm, const efsm_event_data_t *event);
 /**
  * @brief Returns an instance to its initial state (administrative reset).
  *
- * @details Makes the initial state current. No transition action runs.
+ * @details Calls the `exit` callback of the current state, makes the initial
+ * state current and calls its `entry` callback, both with `event == NULL`. No
+ * transition action runs. The initial state is re-entered also when it is
+ * already the current state.
  *
  * This is an administrative operation, distinct from an application event
  * named, for example, `RESET`, which efsm_dispatch() processes through the
@@ -374,9 +385,11 @@ efsm_result_t efsm_reset(efsm_t *fsm);
 /**
  * @brief Deinitializes an instance.
  *
- * @details Marks the instance not initialized and clears its definition and
- * context references. No memory is freed. The instance may be initialized
- * again with efsm_init().
+ * @details Calls the `exit` callback of the current state with
+ * `event == NULL`; during that call the instance is still initialized and in
+ * that state. Then marks the instance not initialized and clears its
+ * definition and context references. No memory is freed. The instance may be
+ * initialized again with efsm_init().
  *
  * Errors are checked in this order: `fsm == NULL`, instance not initialized.
  * On error the instance is not modified.
@@ -390,8 +403,19 @@ efsm_result_t efsm_deinit(efsm_t *fsm);
 /**
  * @brief Reads the current state of an instance.
  *
- * @details Errors are checked in this order: `fsm` or `state` is `NULL`,
- * instance not initialized.
+ * @details Called from a callback, it reports the state at that moment:
+ *
+ * | Moment                                              | Reported state              |
+ * | --------------------------------------------------- | --------------------------- |
+ * | efsm_init(), during `entry`                         | Initial state               |
+ * | External transition, during guards, `exit`, action  | Source state                |
+ * | External transition, during `entry`                 | Target state                |
+ * | efsm_reset(), during `exit`                         | State before the reset      |
+ * | efsm_reset(), during `entry`                        | Initial state               |
+ * | efsm_deinit(), during `exit`                        | State being left            |
+ *
+ * Errors are checked in this order: `fsm` or `state` is `NULL`, instance not
+ * initialized.
  *
  * @param fsm   Instance to query.
  * @param state Receives the current state; not modified when an error is

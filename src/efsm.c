@@ -154,7 +154,7 @@ efsm_result_t efsm_validate_definition(const efsm_definition_t *definition,
  * @brief Calls an optional callback.
  * @param callback Callback to call; nothing happens when it is `NULL`.
  * @param context  Application context passed to the callback.
- * @param event    Event being processed.
+ * @param event    Event being processed, or `NULL` for lifecycle operations.
  */
 static void run_callback(efsm_action_fn callback, void *context, const efsm_event_data_t *event)
 {
@@ -206,6 +206,21 @@ static const efsm_transition_def_t *select_transition(const efsm_t *fsm,
     return NULL;
 }
 
+/**
+ * @brief Runs an external transition: exit, action, change of state, entry.
+ * @param fsm        Initialized instance, in the source state.
+ * @param transition Transition to run.
+ * @param event      Event being dispatched, passed to every callback.
+ */
+static void run_external(efsm_t *fsm, const efsm_transition_def_t *transition,
+                         const efsm_event_data_t *event)
+{
+    run_callback(current_state(fsm)->exit, fsm->context, event);
+    run_callback(transition->action, fsm->context, event);
+    fsm->state_index = find_state_index(fsm->definition, transition->target);
+    run_callback(current_state(fsm)->entry, fsm->context, event);
+}
+
 efsm_result_t efsm_init(efsm_t *fsm, const efsm_definition_t *definition, void *context)
 {
     /* Nothing is modified before all the checks pass. */
@@ -226,6 +241,10 @@ efsm_result_t efsm_init(efsm_t *fsm, const efsm_definition_t *definition, void *
     fsm->context = context;
     fsm->state_index = find_state_index(definition, definition->initial_state);
     fsm->initialized = true;
+
+    /* The instance is already in the initial state, so the entry callback
+     * observes it through the queries. */
+    run_callback(current_state(fsm)->entry, context, NULL);
     return efsm_result_ok;
 }
 
@@ -248,8 +267,7 @@ efsm_result_t efsm_dispatch(efsm_t *fsm, const efsm_event_data_t *event)
     {
         return efsm_result_no_transition;
     }
-    run_callback(transition->action, fsm->context, event);
-    fsm->state_index = find_state_index(fsm->definition, transition->target);
+    run_external(fsm, transition, event);
     return efsm_result_transitioned;
 }
 
@@ -265,7 +283,11 @@ efsm_result_t efsm_reset(efsm_t *fsm)
         return efsm_result_not_initialized;
     }
 
+    /* Lifecycle callbacks receive a NULL event. No transition action runs, and
+     * the initial state is entered again even when it is already active. */
+    run_callback(current_state(fsm)->exit, fsm->context, NULL);
     fsm->state_index = find_state_index(fsm->definition, fsm->definition->initial_state);
+    run_callback(current_state(fsm)->entry, fsm->context, NULL);
     return efsm_result_ok;
 }
 
@@ -281,6 +303,9 @@ efsm_result_t efsm_deinit(efsm_t *fsm)
         return efsm_result_not_initialized;
     }
 
+    /* The exit callback still sees an initialized instance in its state; the
+     * references are cleared only afterwards. */
+    run_callback(current_state(fsm)->exit, fsm->context, NULL);
     fsm->initialized = false;
     fsm->definition = NULL;
     fsm->context = NULL;
