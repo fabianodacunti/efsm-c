@@ -253,6 +253,41 @@ efsm_result_t efsm_dispatch(efsm_t *fsm, const efsm_event_data_t *event)
     return efsm_result_transitioned;
 }
 
+efsm_result_t efsm_reset(efsm_t *fsm)
+{
+    /* Nothing is modified before all the checks pass. */
+    if (fsm == NULL)
+    {
+        return efsm_result_invalid_argument;
+    }
+    if (!fsm->initialized)
+    {
+        return efsm_result_not_initialized;
+    }
+
+    fsm->state_index = find_state_index(fsm->definition, fsm->definition->initial_state);
+    return efsm_result_ok;
+}
+
+efsm_result_t efsm_deinit(efsm_t *fsm)
+{
+    /* Nothing is modified before all the checks pass. */
+    if (fsm == NULL)
+    {
+        return efsm_result_invalid_argument;
+    }
+    if (!fsm->initialized)
+    {
+        return efsm_result_not_initialized;
+    }
+
+    fsm->initialized = false;
+    fsm->definition = NULL;
+    fsm->context = NULL;
+    fsm->state_index = SIZE_MAX;
+    return efsm_result_ok;
+}
+
 efsm_result_t efsm_get_state(const efsm_t *fsm, efsm_state_t *state)
 {
     if ((fsm == NULL) || (state == NULL))

@@ -354,6 +354,40 @@ efsm_result_t efsm_init(efsm_t *fsm, const efsm_definition_t *definition, void *
 efsm_result_t efsm_dispatch(efsm_t *fsm, const efsm_event_data_t *event);
 
 /**
+ * @brief Returns an instance to its initial state (administrative reset).
+ *
+ * @details Makes the initial state current. No transition action runs.
+ *
+ * This is an administrative operation, distinct from an application event
+ * named, for example, `RESET`, which efsm_dispatch() processes through the
+ * transition table like any other event.
+ *
+ * Errors are checked in this order: `fsm == NULL`, instance not initialized.
+ * On error the instance is not modified.
+ *
+ * @param fsm Instance.
+ * @return ::efsm_result_ok, ::efsm_result_invalid_argument or
+ *         ::efsm_result_not_initialized.
+ */
+efsm_result_t efsm_reset(efsm_t *fsm);
+
+/**
+ * @brief Deinitializes an instance.
+ *
+ * @details Marks the instance not initialized and clears its definition and
+ * context references. No memory is freed. The instance may be initialized
+ * again with efsm_init().
+ *
+ * Errors are checked in this order: `fsm == NULL`, instance not initialized.
+ * On error the instance is not modified.
+ *
+ * @param fsm Instance.
+ * @return ::efsm_result_ok, ::efsm_result_invalid_argument or
+ *         ::efsm_result_not_initialized.
+ */
+efsm_result_t efsm_deinit(efsm_t *fsm);
+
+/**
  * @brief Reads the current state of an instance.
  *
  * @details Errors are checked in this order: `fsm` or `state` is `NULL`,
