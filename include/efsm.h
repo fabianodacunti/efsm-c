@@ -192,7 +192,8 @@ typedef struct
  * @brief Result of a library operation.
  *
  * @details When several errors apply, every function reports the first one in
- * the same order: invalid arguments (::efsm_result_invalid_argument), then the
+ * the same order: invalid arguments (::efsm_result_invalid_argument), then an
+ * operation of the same instance in progress (::efsm_result_busy), then the
  * state of the instance (::efsm_result_already_initialized or
  * ::efsm_result_not_initialized), then the definition
  * (::efsm_result_invalid_definition).
@@ -205,7 +206,8 @@ typedef enum
     efsm_result_already_initialized, /**< efsm_init() called on an initialized instance. */
     efsm_result_not_initialized,     /**< The instance is not initialized. */
     efsm_result_transitioned,        /**< efsm_dispatch() executed a transition. */
-    efsm_result_no_transition        /**< efsm_dispatch() found no enabled transition; not an error. */
+    efsm_result_no_transition,       /**< efsm_dispatch() found no enabled transition; not an error. */
+    efsm_result_busy                 /**< Called from a callback of the same instance. */
 } efsm_result_t;
 
 /**
@@ -263,6 +265,7 @@ typedef struct
     void *context;                       /**< Internal: application context passed to callbacks. */
     size_t state_index;                  /**< Internal: state table index of the active state; valid while initialized. */
     bool initialized;                    /**< Internal: `true` between efsm_init() and efsm_deinit(). */
+    bool processing;                     /**< Internal: `true` while an operation runs callbacks. */
 } efsm_t;
 
 /**
@@ -312,11 +315,11 @@ efsm_result_t efsm_validate_definition(const efsm_definition_t *definition,
  * definition pointer and the context, makes the initial state current and
  * marks the instance initialized. Then it calls the `entry` callback of the
  * initial state with `event == NULL`; during that call the instance is already
- * in the initial state.
+ * in the initial state and efsm_is_processing() returns `true`.
  *
- * Errors are checked in this order: `fsm` or `definition` is `NULL`, instance
- * already initialized, invalid definition. On error the instance is not
- * modified and no callback runs.
+ * Errors are checked in this order: `fsm` or `definition` is `NULL`, operation
+ * of the same instance in progress, instance already initialized, invalid
+ * definition. On error the instance is not modified and no callback runs.
  *
  * @param fsm        Instance to initialize. Before its first initialization it
  *                   must be zero-initialized (`efsm_t fsm = {0};` or static
@@ -325,7 +328,7 @@ efsm_result_t efsm_validate_definition(const efsm_definition_t *definition,
  *                   instance uses it.
  * @param context    Application context passed to every callback; may be
  *                   `NULL`.
- * @return ::efsm_result_ok, ::efsm_result_invalid_argument,
+ * @return ::efsm_result_ok, ::efsm_result_invalid_argument, ::efsm_result_busy,
  *         ::efsm_result_already_initialized or ::efsm_result_invalid_definition.
  *
  * @warning An instance with indeterminate content violates the contract; the
@@ -356,14 +359,16 @@ efsm_result_t efsm_init(efsm_t *fsm, const efsm_definition_t *definition, void *
  * action and keeps the current state. Every callback receives `event`.
  *
  * Errors are checked in this order: `fsm` or `event` is `NULL` or the payload
- * is inconsistent (`data == NULL` with `data_size > 0`), instance not
- * initialized. On error the instance is not modified and no callback runs.
+ * is inconsistent (`data == NULL` with `data_size > 0`), operation of the same
+ * instance in progress, instance not initialized. On error the instance is not
+ * modified and no callback runs.
  *
  * @param fsm   Instance.
  * @param event Event and optional payload. It must remain valid during the
  *              call; the library does not copy or retain it.
  * @return ::efsm_result_transitioned, ::efsm_result_no_transition,
- *         ::efsm_result_invalid_argument or ::efsm_result_not_initialized.
+ *         ::efsm_result_invalid_argument, ::efsm_result_not_initialized or
+ *         ::efsm_result_busy.
  * @note Each call executes at most one transition. The lookup is a linear scan
  *       of the transition table.
  */
@@ -375,18 +380,20 @@ efsm_result_t efsm_dispatch(efsm_t *fsm, const efsm_event_data_t *event);
  * @details Calls the `exit` callback of the current state, makes the initial
  * state current and calls its `entry` callback, both with `event == NULL`. No
  * transition action runs. The initial state is re-entered also when it is
- * already the current state.
+ * already the current state. efsm_is_processing() returns `true` during the
+ * callbacks.
  *
  * This is an administrative operation, distinct from an application event
  * named, for example, `RESET`, which efsm_dispatch() processes through the
  * transition table like any other event.
  *
- * Errors are checked in this order: `fsm == NULL`, instance not initialized.
- * On error the instance is not modified.
+ * Errors are checked in this order: `fsm == NULL`, operation of the same
+ * instance in progress, instance not initialized. On error the instance is not
+ * modified and no callback runs.
  *
  * @param fsm Instance.
- * @return ::efsm_result_ok, ::efsm_result_invalid_argument or
- *         ::efsm_result_not_initialized.
+ * @return ::efsm_result_ok, ::efsm_result_invalid_argument, ::efsm_result_busy
+ *         or ::efsm_result_not_initialized.
  */
 efsm_result_t efsm_reset(efsm_t *fsm);
 
@@ -399,12 +406,13 @@ efsm_result_t efsm_reset(efsm_t *fsm);
  * definition and context references. No memory is freed. The instance may be
  * initialized again with efsm_init().
  *
- * Errors are checked in this order: `fsm == NULL`, instance not initialized.
- * On error the instance is not modified.
+ * Errors are checked in this order: `fsm == NULL`, operation of the same
+ * instance in progress, instance not initialized. On error the instance is not
+ * modified and no callback runs.
  *
  * @param fsm Instance.
- * @return ::efsm_result_ok, ::efsm_result_invalid_argument or
- *         ::efsm_result_not_initialized.
+ * @return ::efsm_result_ok, ::efsm_result_invalid_argument, ::efsm_result_busy
+ *         or ::efsm_result_not_initialized.
  */
 efsm_result_t efsm_deinit(efsm_t *fsm);
 
@@ -431,6 +439,7 @@ efsm_result_t efsm_deinit(efsm_t *fsm);
  *              returned.
  * @return ::efsm_result_ok, ::efsm_result_invalid_argument or
  *         ::efsm_result_not_initialized.
+ * @note This query may be called from the callbacks of the same instance.
  */
 efsm_result_t efsm_get_state(const efsm_t *fsm, efsm_state_t *state);
 
@@ -452,6 +461,16 @@ bool efsm_is_in_state(const efsm_t *fsm, efsm_state_t state);
  * @note This is a query, not a synchronization mechanism.
  */
 bool efsm_is_initialized(const efsm_t *fsm);
+
+/**
+ * @brief Tells whether an operation of the instance is running its callbacks.
+ * @param fsm Instance to query; may be `NULL`.
+ * @return `true` while an operation of the instance runs; `false` otherwise,
+ *         also for a `NULL` instance.
+ * @note This is a query, not a synchronization mechanism: the library is not
+ *       thread-safe.
+ */
+bool efsm_is_processing(const efsm_t *fsm);
 
 #ifdef __cplusplus
 }

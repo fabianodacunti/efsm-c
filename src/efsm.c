@@ -228,6 +228,10 @@ efsm_result_t efsm_init(efsm_t *fsm, const efsm_definition_t *definition, void *
     {
         return efsm_result_invalid_argument;
     }
+    if (fsm->processing)
+    {
+        return efsm_result_busy;
+    }
     if (fsm->initialized)
     {
         return efsm_result_already_initialized;
@@ -244,7 +248,9 @@ efsm_result_t efsm_init(efsm_t *fsm, const efsm_definition_t *definition, void *
 
     /* The instance is already in the initial state, so the entry callback
      * observes it through the queries. */
+    fsm->processing = true;
     run_callback(current_state(fsm)->entry, context, NULL);
+    fsm->processing = false;
     return efsm_result_ok;
 }
 
@@ -257,14 +263,22 @@ efsm_result_t efsm_dispatch(efsm_t *fsm, const efsm_event_data_t *event)
     {
         return efsm_result_invalid_argument;
     }
+    if (fsm->processing)
+    {
+        return efsm_result_busy;
+    }
     if (!fsm->initialized)
     {
         return efsm_result_not_initialized;
     }
 
+    /* Guards and callbacks run with processing set, so calls they make to this
+     * instance return busy. */
+    fsm->processing = true;
     transition = select_transition(fsm, event);
     if (transition == NULL)
     {
+        fsm->processing = false;
         return efsm_result_no_transition;
     }
     if (transition->target == transition->source)
@@ -276,6 +290,7 @@ efsm_result_t efsm_dispatch(efsm_t *fsm, const efsm_event_data_t *event)
     {
         run_external(fsm, transition, event);
     }
+    fsm->processing = false;
     return efsm_result_transitioned;
 }
 
@@ -286,6 +301,10 @@ efsm_result_t efsm_reset(efsm_t *fsm)
     {
         return efsm_result_invalid_argument;
     }
+    if (fsm->processing)
+    {
+        return efsm_result_busy;
+    }
     if (!fsm->initialized)
     {
         return efsm_result_not_initialized;
@@ -293,9 +312,11 @@ efsm_result_t efsm_reset(efsm_t *fsm)
 
     /* Lifecycle callbacks receive a NULL event. No transition action runs, and
      * the initial state is entered again even when it is already active. */
+    fsm->processing = true;
     run_callback(current_state(fsm)->exit, fsm->context, NULL);
     fsm->state_index = find_state_index(fsm->definition, fsm->definition->initial_state);
     run_callback(current_state(fsm)->entry, fsm->context, NULL);
+    fsm->processing = false;
     return efsm_result_ok;
 }
 
@@ -306,6 +327,10 @@ efsm_result_t efsm_deinit(efsm_t *fsm)
     {
         return efsm_result_invalid_argument;
     }
+    if (fsm->processing)
+    {
+        return efsm_result_busy;
+    }
     if (!fsm->initialized)
     {
         return efsm_result_not_initialized;
@@ -313,11 +338,13 @@ efsm_result_t efsm_deinit(efsm_t *fsm)
 
     /* The exit callback still sees an initialized instance in its state; the
      * references are cleared only afterwards. */
+    fsm->processing = true;
     run_callback(current_state(fsm)->exit, fsm->context, NULL);
     fsm->initialized = false;
     fsm->definition = NULL;
     fsm->context = NULL;
     fsm->state_index = SIZE_MAX;
+    fsm->processing = false;
     return efsm_result_ok;
 }
 
@@ -343,4 +370,9 @@ bool efsm_is_in_state(const efsm_t *fsm, efsm_state_t state)
 bool efsm_is_initialized(const efsm_t *fsm)
 {
     return (fsm != NULL) && fsm->initialized;
+}
+
+bool efsm_is_processing(const efsm_t *fsm)
+{
+    return (fsm != NULL) && fsm->processing;
 }
