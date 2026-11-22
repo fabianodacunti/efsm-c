@@ -128,6 +128,12 @@ typedef struct
  * @details Transitions with the same source and event are examined in table
  * order and the first enabled one is executed. An unguarded entry is the
  * default alternative and must follow the guarded ones.
+ *
+ * The target decides the kind of the transition. When it differs from the
+ * source, the transition is external: it runs the source state's `exit`, the
+ * action, changes the current state and runs the target state's `entry`. When
+ * it equals the source, the transition is internal: it runs only the action,
+ * and `exit` and `entry` are not called.
  */
 typedef struct
 {
@@ -343,9 +349,11 @@ efsm_result_t efsm_init(efsm_t *fsm, const efsm_definition_t *definition, void *
  * ::efsm_result_no_transition is returned; this is a normal result, not an
  * error.
  *
- * A transition runs the `exit` callback of the source state, the transition
- * action, makes the target current and runs the `entry` callback of the
- * target. Every callback receives `event`.
+ * When the target differs from the source, the transition is external: it
+ * runs the `exit` callback of the source state, the transition action, makes
+ * the target current and runs the `entry` callback of the target. When the
+ * target equals the source, the transition is internal: it runs only its
+ * action and keeps the current state. Every callback receives `event`.
  *
  * Errors are checked in this order: `fsm` or `event` is `NULL` or the payload
  * is inconsistent (`data == NULL` with `data_size > 0`), instance not
@@ -410,6 +418,7 @@ efsm_result_t efsm_deinit(efsm_t *fsm);
  * | efsm_init(), during `entry`                         | Initial state               |
  * | External transition, during guards, `exit`, action  | Source state                |
  * | External transition, during `entry`                 | Target state                |
+ * | Internal transition, during guards and action       | Unchanged state             |
  * | efsm_reset(), during `exit`                         | State before the reset      |
  * | efsm_reset(), during `entry`                        | Initial state               |
  * | efsm_deinit(), during `exit`                        | State being left            |

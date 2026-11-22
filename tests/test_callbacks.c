@@ -25,6 +25,7 @@ enum
 enum
 {
     event_go = 1,
+    event_stay,
     event_back
 };
 
@@ -89,6 +90,7 @@ static const efsm_state_def_t states[] = {
 /** Transitions between A and B, all with an action. */
 static const efsm_transition_def_t transitions[] = {
     {state_a, event_go,   NULL, state_b, action},
+    {state_a, event_stay, NULL, state_a, action},
     {state_b, event_back, NULL, state_a, action},
 };
 
@@ -148,6 +150,20 @@ static void deinit_runs_exit(void)
     CHECK(strcmp(context.log, "exit_a ") == 0);
 }
 
+/** @brief An internal transition runs only its action. */
+static void internal_skips_exit(void)
+{
+    const efsm_event_data_t stay = {event_stay, NULL, 0u};
+    efsm_t fsm = {0};
+    test_context_t context = {"", NULL};
+
+    CHECK(efsm_init(&fsm, &definition, &context) == efsm_result_ok);
+    context.log[0] = '\0';
+    CHECK(efsm_dispatch(&fsm, &stay) == efsm_result_transitioned);
+    CHECK(strcmp(context.log, "action ") == 0);
+    CHECK(efsm_is_in_state(&fsm, state_a));
+}
+
 /**
  * @brief Runs the callback tests.
  * @return `EXIT_SUCCESS` if every check passed, `EXIT_FAILURE` otherwise.
@@ -158,5 +174,6 @@ int main(void)
     RUN_TEST(transition_order);
     RUN_TEST(reset_runs_exit_and_entry);
     RUN_TEST(deinit_runs_exit);
+    RUN_TEST(internal_skips_exit);
     return test_report();
 }

@@ -267,7 +267,15 @@ efsm_result_t efsm_dispatch(efsm_t *fsm, const efsm_event_data_t *event)
     {
         return efsm_result_no_transition;
     }
-    run_external(fsm, transition, event);
+    if (transition->target == transition->source)
+    {
+        /* Internal transition: no exit, no entry, no change of state. */
+        run_callback(transition->action, fsm->context, event);
+    }
+    else
+    {
+        run_external(fsm, transition, event);
+    }
     return efsm_result_transitioned;
 }
 
