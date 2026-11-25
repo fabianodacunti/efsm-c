@@ -32,3 +32,9 @@ if(EFSM_BUILD_TESTS)
     enable_testing()
     add_subdirectory(tests)
 endif()
+
+option(EFSM_BUILD_EXAMPLES "Build the efsm examples" ON)
+
+if(EFSM_BUILD_EXAMPLES)
+    add_subdirectory(examples)
+endif()
