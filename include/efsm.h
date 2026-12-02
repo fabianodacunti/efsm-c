@@ -28,8 +28,8 @@ extern "C" {
  * @brief Library version. This is the only place where the version is defined.
  * @{
  */
-#define EFSM_VERSION_MAJOR 0 /**< Major version: incompatible API changes. */
-#define EFSM_VERSION_MINOR 1 /**< Minor version: compatible additions. */
+#define EFSM_VERSION_MAJOR 1 /**< Major version: incompatible API changes. */
+#define EFSM_VERSION_MINOR 0 /**< Minor version: compatible additions. */
 #define EFSM_VERSION_PATCH 0 /**< Patch version: compatible fixes. */
 /** @} */
 
